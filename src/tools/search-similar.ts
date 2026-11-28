@@ -3,6 +3,7 @@ import type { Tool } from "ai";
 import type { Meilisearch } from "meilisearch";
 import { z } from "zod";
 
+import { formatSearchResponse } from "./format-search-response.ts";
 import { resolveClient } from "./resolve-client.ts";
 import type { SearchSimilarToolOptions } from "./types.ts";
 
@@ -20,7 +21,7 @@ type SearchSimilarTool = Tool<{ id: string | number }, SearchSimilarResult>;
  */
 export function meilisearchSearchSimilar(options: SearchSimilarToolOptions): SearchSimilarTool {
   const client = resolveClient(options);
-  const { description, indexUid, searchSimilarParams } = options;
+  const { description, indexUid, searchSimilarParams, modelOutput } = options;
 
   return tool({
     description,
@@ -35,5 +36,9 @@ export function meilisearchSearchSimilar(options: SearchSimilarToolOptions): Sea
         ...searchSimilarParams,
       });
     },
+    toModelOutput:
+      modelOutput === "json"
+        ? undefined
+        : ({ output }) => ({ type: "text", value: formatSearchResponse(output, indexUid) }),
   });
 }

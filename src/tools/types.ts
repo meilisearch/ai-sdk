@@ -18,6 +18,7 @@ type ToolConnectionOptions =
 
 export type ToolClientOptions = ToolConnectionOptions & {
   description: string;
+  modelOutput?: "markdown" | "json";
 };
 
 export type IndexToolOptions = ToolClientOptions & {
