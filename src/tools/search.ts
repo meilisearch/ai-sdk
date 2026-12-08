@@ -3,6 +3,7 @@ import type { Tool } from "ai";
 import type { Meilisearch } from "meilisearch";
 import { z } from "zod";
 
+import { formatSearchResponse } from "./format-search-response.ts";
 import { resolveClient } from "./resolve-client.ts";
 import type { SearchToolOptions } from "./types.ts";
 
@@ -18,7 +19,7 @@ type SearchTool = Tool<{ q: string }, SearchResult>;
  */
 export function meilisearchSearch(options: SearchToolOptions): SearchTool {
   const client = resolveClient(options);
-  const { description, indexUid, searchParams } = options;
+  const { description, indexUid, searchParams, modelOutput } = options;
 
   return tool({
     description,
@@ -32,5 +33,9 @@ export function meilisearchSearch(options: SearchToolOptions): SearchTool {
     execute: async ({ q }) => {
       return client.index(indexUid).search(q, searchParams);
     },
+    toModelOutput:
+      modelOutput === "json"
+        ? undefined
+        : ({ output }) => ({ type: "text", value: formatSearchResponse(output, indexUid) }),
   });
 }

@@ -3,6 +3,7 @@ import type { Tool } from "ai";
 import type { MultiSearchResponse, SearchResponse } from "meilisearch";
 import { z } from "zod";
 
+import { formatSearchResponse } from "./format-search-response.ts";
 import { resolveClient } from "./resolve-client.ts";
 import type { MultiSearchToolOptions } from "./types.ts";
 
@@ -18,7 +19,7 @@ type MultiSearchTool = Tool<{ q: string }, MultiSearchResult>;
  */
 export function meilisearchMultiSearch(options: MultiSearchToolOptions): MultiSearchTool {
   const client = resolveClient(options);
-  const { description, queries, federation } = options;
+  const { description, queries, federation, modelOutput } = options;
 
   return tool({
     description,
@@ -38,5 +39,17 @@ export function meilisearchMultiSearch(options: MultiSearchToolOptions): MultiSe
 
       return client.multiSearch({ queries: queriesWithQ });
     },
+    toModelOutput:
+      modelOutput === "json"
+        ? undefined
+        : ({ output }) => ({
+            type: "text",
+            value:
+              "results" in output
+                ? output.results
+                    .map((result) => formatSearchResponse(result, result.indexUid))
+                    .join("\n\n") || "No results."
+                : formatSearchResponse(output),
+          }),
   });
 }

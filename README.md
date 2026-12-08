@@ -141,6 +141,10 @@ For the list of available tools, limitations, and troubleshooting, see the [Meil
 
 ## API Reference
 
+Search, multi-search, and similar-search tools send Markdown results to the model by default.
+Set `modelOutput: "json"` on any of these tools to send the raw JSON response to the model.
+Direct calls to `execute` always return the original Meilisearch response.
+
 ### Search tool
 
 ```ts
