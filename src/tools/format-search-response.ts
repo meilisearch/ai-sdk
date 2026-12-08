@@ -12,14 +12,19 @@ const modelMetadata = [
   "facetsByIndex",
 ];
 
-function formatValue(value: unknown): string {
-  const text = typeof value === "string" ? value : (JSON.stringify(value) ?? "");
-  return text
-    .replace(/\\/g, "\\\\")
-    .replace(/[|`*_[\]~]/g, "\\$&")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/\r\n|\r|\n/g, "<br>");
+function sanitizeSingleLine(value: string): string {
+  return value.replace(/\r\n|\r|\n/g, " ");
+}
+
+function formatFieldValue(value: unknown): string {
+  if (typeof value === "string") {
+    return value.replace(/\r\n|\r|\n/g, "\n  ");
+  }
+  return JSON.stringify(value) ?? "";
+}
+
+function formatMetadataValue(value: unknown): string {
+  return typeof value === "string" ? sanitizeSingleLine(value) : (JSON.stringify(value) ?? "");
 }
 
 export function formatSearchResponse(
@@ -27,29 +32,38 @@ export function formatSearchResponse(
   indexUid?: string,
 ): string {
   const lines = [
-    indexUid === undefined ? "## Search results" : `## Results from ${formatValue(indexUid)}`,
+    indexUid === undefined
+      ? "## Search results"
+      : `## Results from ${sanitizeSingleLine(indexUid)}`,
   ];
+
   const metadata = new Map(Object.entries(response));
+  const metadataLines: string[] = [];
   for (const key of modelMetadata) {
-    if (metadata.get(key) !== undefined) {
-      lines.push(`- ${key}: ${formatValue(metadata.get(key))}`);
+    const value = metadata.get(key);
+    if (value !== undefined) {
+      metadataLines.push(`${key}: ${formatMetadataValue(value)}`);
     }
+  }
+  if (metadataLines.length > 0) {
+    lines.push("", ...metadataLines);
   }
 
   if (response.hits.length === 0) {
     return [...lines, "", "No results."].join("\n");
   }
 
-  const rows = response.hits.map((hit) => new Map(Object.entries(hit)));
-  const columns = [...new Set(rows.flatMap((row) => [...row.keys()]))];
-  if (columns.length === 0) {
-    return [...lines, "", `${rows.length} result(s) with no returned fields.`].join("\n");
-  }
+  response.hits.forEach((hit, index) => {
+    lines.push("", `### ${index + 1}`);
+    const entries = Object.entries(hit).filter(([, value]) => value !== undefined);
+    if (entries.length === 0) {
+      lines.push("(no fields)");
+      return;
+    }
+    for (const [key, value] of entries) {
+      lines.push(`${sanitizeSingleLine(key)}: ${formatFieldValue(value)}`);
+    }
+  });
 
-  const row = (cells: string[]) => `| ${cells.join(" | ")} |`;
-  lines.push("", row(columns.map(formatValue)), row(columns.map(() => "---")));
-  for (const fields of rows) {
-    lines.push(row(columns.map((key) => formatValue(fields.get(key)))));
-  }
   return lines.join("\n");
 }

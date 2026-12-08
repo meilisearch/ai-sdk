@@ -37,16 +37,20 @@ describe("Meilisearch model output", () => {
     expect(result).toEqual({
       type: "text",
       value: `## Results from movies
-- totalHits: 3
-- page: 1
-- hitsPerPage: 2
-- totalPages: 2
-- facetDistribution: {"genre":{"drama":2}}
 
-| title | year |
-| --- | --- |
-| A \\| B<br>Second line | 2026 |
-| Another movie |  |`,
+totalHits: 3
+page: 1
+hitsPerPage: 2
+totalPages: 2
+facetDistribution: {"genre":{"drama":2}}
+
+### 1
+title: A | B
+  Second line
+year: 2026
+
+### 2
+title: Another movie`,
     });
   });
 
@@ -66,9 +70,7 @@ describe("Meilisearch model output", () => {
     });
     expect(result).toMatchObject({
       type: "text",
-      value: expect.stringContaining(
-        "- estimatedTotalHits: 0\n- offset: 0\n- limit: 20\n\nNo results.",
-      ),
+      value: expect.stringContaining("estimatedTotalHits: 0\noffset: 0\nlimit: 20\n\nNo results."),
     });
   });
 
@@ -105,6 +107,67 @@ describe("Meilisearch model output", () => {
     expect(federatedOutput).toMatchObject({
       type: "text",
       value: expect.stringMatching(/facetsByIndex:.*movies[\s\S]*"indexUid":"movies"/),
+    });
+  });
+
+  test("keeps identifiers and values lossless for follow-up queries", async () => {
+    const search = meilisearchSearch(options);
+    const result = await search.toModelOutput?.({
+      ...call,
+      output: {
+        hits: [
+          {
+            id: 42,
+            title: "A | B * `code` <tag>",
+            release_date: "2026-01-15",
+            _rankingScore: 0.1,
+            genres: ["sci_fi"],
+            available: false,
+            score: 0,
+            note: null,
+            label: "",
+          },
+          {},
+          { title: "Only title" },
+        ],
+        estimatedTotalHits: 1,
+        facetDistribution: { release_date: { "2026-01-15": 1 } },
+      },
+    });
+
+    expect(result).toEqual({
+      type: "text",
+      value: `## Results from movies
+
+estimatedTotalHits: 1
+facetDistribution: {"release_date":{"2026-01-15":1}}
+
+### 1
+id: 42
+title: A | B * \`code\` <tag>
+release_date: 2026-01-15
+_rankingScore: 0.1
+genres: ["sci_fi"]
+available: false
+score: 0
+note: null
+label: 
+
+### 2
+(no fields)
+
+### 3
+title: Only title`,
+    });
+
+    if (result?.type !== "text") {
+      throw new Error("expected text model output");
+    }
+    const facetLine = result.value
+      .split("\n")
+      .find((line) => line.startsWith("facetDistribution: "));
+    expect(JSON.parse(facetLine?.slice("facetDistribution: ".length) ?? "")).toEqual({
+      release_date: { "2026-01-15": 1 },
     });
   });
 
